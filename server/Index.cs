@@ -40,9 +40,9 @@ public sealed class Main : IResource
                         }
                 }));
 
-                Engine.OnClient("rage-parking:return", (player, args) => Guard(player, () => Garage.ReturnVehicle(player, Engine.Argument<long>(args, 0))));
+                Engine.OnClient("Parking::Server::Return", (player, args) => Guard(player, () => Garage.ReturnVehicle(player, Engine.Argument<long>(args, 0))));
 
-                Engine.OnClient("rage-parking:spawn", (player, args) => Guard(player, () => Garage.SpawnVehicle(player, Engine.Argument<long>(args, 0))));
+                Engine.OnClient("Parking::Server::Spawn", (player, args) => Guard(player, () => Garage.SpawnVehicle(player, Engine.Argument<long>(args, 0))));
 
                 ParkingCommands.Register();
 

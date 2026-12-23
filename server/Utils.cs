@@ -14,7 +14,6 @@ internal sealed record ParkingConfig(GarageConfig Garage, ImpoundConfig Impound,
 
 internal static class Utils
 {
-
         public static readonly HashSet<int> Cooldowns = new();
         public static readonly Dictionary<int, long> LastRequest = new();
 
@@ -39,7 +38,7 @@ internal static class Utils
         {
                 if (source is int player)
                 {
-                        Engine.EmitClient(player, "rage-parking:notify", text);
+                        Engine.EmitClient(player, "Parking::Client::Notify", text);
                         return;
                 }
                 Log.Print(text);
@@ -106,7 +105,7 @@ internal static class Utils
                 object? known = null;
                 try
                 {
-                        known = await Engine.CallClient(asked, new Engine.CallOptions("rage-parking:model", 5000), model);
+                        known = await Engine.CallClient(asked, new Engine.CallOptions("Parking::Client::Model", 5000), model);
                 }
                 catch (Exception exception)
                 {

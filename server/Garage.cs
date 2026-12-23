@@ -29,7 +29,7 @@ internal static class Garage
 
         static void SendList(int source, IReadOnlyList<Vehicle> vehicles, string? title, bool readOnly)
         {
-                Engine.EmitClient(source, "rage-parking:list", vehicles.Select(vehicle => (object?)vehicle.ToWire()).ToArray(), title, readOnly);
+                Engine.EmitClient(source, "Parking::Client::List", vehicles.Select(vehicle => (object?)new Dictionary<string, object?> { ["id"] = vehicle.Id, ["plate"] = vehicle.Plate, ["model"] = vehicle.Model, ["stored"] = vehicle.Stored }).ToArray(), title, readOnly);
         }
 
         public static long? FindSpawnedEntity(long vehicleId)
@@ -137,7 +137,7 @@ internal static class Garage
                 try
                 {
                         Engine.EntitySyncState? state = Engine.GetEntitySyncState(entity);
-                        IReadOnlyList<uint>? mods = Engine.GetVehicleMods(entity);
+                        IReadOnlyList<uint>? mods = Engine.GetVehicleModItems(entity);
                         string? properties = state?.EngineHealth == null && mods == null ? null : JsonSerializer.Serialize(new VehicleProperties(state?.EngineHealth, state?.BodyHealth, state?.PetrolTankHealth, state?.DirtLevel, mods?.ToArray()), Json);
 
                         if (!SpawnedEntities.TryGetValue(entity, out Spawned still) || still.Vehicle != vehicle.Id || !Engine.EntityExists(entity))
@@ -236,6 +236,7 @@ internal static class Garage
                 }
 
                 SpawnedEntities[entity] = new Spawned(vehicleId, source);
+                Engine.SetVehicleNumberPlateText(entity, vehicle.Plate);
 
                 try
                 {
@@ -247,7 +248,7 @@ internal static class Garage
                                 }
                                 if (properties.BodyHealth is float body)
                                 {
-                                        Engine.SetVehicleBodyHealth(entity, body);
+                                        Engine.SetVehicleBodyHealth(entity, Math.Clamp(body, 0.0f, 10000.0f));
                                 }
                                 if (properties.PetrolTankHealth is float petrol)
                                 {
@@ -259,7 +260,7 @@ internal static class Garage
                                 }
                                 if (properties.Mods is uint[] mods)
                                 {
-                                        Engine.SetVehicleMods(entity, mods);
+                                        Engine.SetVehicleModItems(entity, mods);
                                 }
                         }
                 }
@@ -403,9 +404,9 @@ internal static class Garage
                 Notify(source, "Successfully deleted vehicle with the specified plate number from the database");
         }
 
-        public static async Task AdminSetVehicle(int? source, string model, string type)
+        public static async Task AdminSetVehicle(int source, string model, string type)
         {
-                if (!IsAdmin(source) || Ped(source) is not long ped || source is not int player || Identity(player) is not string identity)
+                if (!IsAdmin(source) || Ped(source) is not long ped || Identity(source) is not string identity)
                 {
                         return;
                 }
@@ -422,7 +423,7 @@ internal static class Garage
                         return;
                 }
 
-                if (!await KnownModel(source, player, model))
+                if (!await KnownModel(source, source, model))
                 {
                         return;
                 }
@@ -439,7 +440,7 @@ internal static class Garage
                         return;
                 }
 
-                if (SpawnAhead(player, ped, model) is not long entity)
+                if (SpawnAhead(source, ped, model) is not long entity)
                 {
                         Notify(source, "Failed to spawn the vehicle");
                         return;
@@ -463,14 +464,15 @@ internal static class Garage
                         return;
                 }
 
-                SpawnedEntities[entity] = new Spawned(vehicleId, player);
+                SpawnedEntities[entity] = new Spawned(vehicleId, source);
+                Engine.SetVehicleNumberPlateText(entity, plate);
 
                 Notify(source, "Successfully spawned vehicle");
         }
 
-        public static async Task AdminViewVehicles(int? source, int playerId)
+        public static async Task AdminViewVehicles(int source, int playerId)
         {
-                if (!IsAdmin(source) || source is not int player)
+                if (!IsAdmin(source))
                 {
                         return;
                 }
@@ -489,7 +491,7 @@ internal static class Garage
                 }
 
                 string targetName = DisplayName(playerId);
-                SendList(player, vehicles, $"{targetName}'s Vehicles", true);
-                _ = SendLog($"{DisplayName(player)} ({player}) viewed vehicles for {targetName} ({playerId}).");
+                SendList(source, vehicles, $"{targetName}'s Vehicles", true);
+                _ = SendLog($"{DisplayName(source)} ({source}) viewed vehicles for {targetName} ({playerId}).");
         }
 }

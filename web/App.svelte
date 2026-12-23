@@ -4,7 +4,7 @@
         import { callback, events, pushEscape } from "@/Index";
 
         type Status = "stored" | "outside" | "impound";
-        type Vehicle = { id: number; plate: string; model: string; stored: Status };
+        type Vehicle = { id: number; plate: string; model: string; name: string; stored: Status };
         type Sent = { vehicles: Vehicle[]; title: string; readonly: boolean };
 
         let shown = $state(false);
@@ -17,12 +17,12 @@
                                 const action = !data.readonly && vehicle.stored !== "outside";
                                 return {
                                         key: `vehicle:${vehicle.id}`,
-                                        label: `${vehicle.model} (#${vehicle.id})`,
+                                        label: `${vehicle.name} (#${vehicle.id})`,
                                         mark: vehicle.stored === "outside",
                                         shown: { text: vehicle.stored === "stored" ? "In garage" : vehicle.stored === "outside" ? "Outside" : "Impounded" },
                                         note: `Plate ${vehicle.plate}.${data.readonly ? "" : vehicle.stored === "stored" ? " Enter takes it out of your garage." : vehicle.stored === "outside" ? " Drive it and use /park to store it." : " Enter returns it to your garage. Stand at the impound lot."}`,
                                         locked: !action,
-                                        press: action ? () => void callback.send("Parking::Choose", { id: vehicle.id, action: vehicle.stored === "stored" ? "spawn" : "return" }).catch(console.error) : undefined,
+                                        press: action ? () => void callback.send("Parking::Client::Choose", { id: vehicle.id, action: vehicle.stored === "stored" ? "spawn" : "return" }).catch(console.error) : undefined,
                                 };
                         });
                 return rows.length ? rows : [{ key: "none", label: "No vehicles here", locked: true }];
@@ -34,15 +34,15 @@
         ]);
         const nav = new MenuNav(() => tabs);
 
-        events.on("Parking::Open", (sent: Sent) => {
+        events.on("Parking::Page::Open", (sent: Sent) => {
                 data = sent;
                 nav.reset(0);
                 shown = true;
         });
 
-        events.on("Parking::Close", () => (shown = false));
+        events.on("Parking::Page::Close", () => (shown = false));
 
-        $effect(() => (shown ? pushEscape(() => (nav.sub ? nav.back() : void callback.send("Parking::Exit").catch(console.error))) : undefined));
+        $effect(() => (shown ? pushEscape(() => (nav.sub ? nav.back() : void callback.send("Parking::Client::Exit").catch(console.error))) : undefined));
 
         function onkeydown(e: KeyboardEvent) {
                 if (shown && !nav.travel(e)) {

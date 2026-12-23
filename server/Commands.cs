@@ -14,9 +14,9 @@ internal static class ParkingCommands
 
                 Command(["deleteveh", "delveh"], "Delete a vehicle from the database and the owner's personal garage: deleteveh <plate>", (args, source) => Garage.AdminDeleteVehicle(source, Word(args, 0).ToUpperInvariant()));
 
-                Command(["admincar", "acar"], "Create a new vehicle and set it as owned: admincar <model> [type]", (args, source) => Garage.AdminSetVehicle(source, Word(args, 0), Word(args, 1) is { Length: > 0 } type ? type : "automobile"));
+                Command(["admincar", "acar"], "Create a new vehicle and set it as owned: admincar <model> [type]", (args, source) => source is int player ? Garage.AdminSetVehicle(player, Word(args, 0), Word(args, 1) is { Length: > 0 } type ? type : "automobile") : InGame());
 
-                Command(["alist", "avg"], "View a list of the target player's owned vehicles: alist <playerId>", (args, source) => Garage.AdminViewVehicles(source, PlayerId(Word(args, 0))));
+                Command(["alist", "avg"], "View a list of the target player's owned vehicles: alist <playerId>", (args, source) => source is int player ? Garage.AdminViewVehicles(player, PlayerId(Word(args, 0))) : InGame());
         }
 
         static void Command(string[] names, string help, Func<string[], int?, Task> run)

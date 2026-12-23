@@ -7,33 +7,33 @@ function close() {
         }
         open = false;
         page.setFocus(false);
-        page.emit('Parking::Close');
+        page.emit('Parking::Page::Close');
 }
 
-engine.onServer('rage-parking:notify', (text: unknown) => {
+engine.onServer('Parking::Client::Notify', (text: unknown) => {
         ui.notify(String(text));
 });
 
-engine.onServer('rage-parking:list', (vehicles: unknown, title: unknown, readonly: unknown) => {
+engine.onServer('Parking::Client::List', (list: unknown, title: unknown, readonly: unknown) => {
         if (page.hasFocus() && !open) {
                 return;
         }
         open = true;
         page.setFocus(true);
-        page.emit('Parking::Open', { vehicles, title: typeof title === 'string' ? title : 'Your Vehicles', readonly: readonly === true });
+        page.emit('Parking::Page::Open', { vehicles: (Array.isArray(list) ? list : []).map((vehicle: { model?: unknown }) => ({ ...vehicle, name: vehicles.name(String(vehicle.model)) || String(vehicle.model) })), title: typeof title === 'string' ? title : 'Your Vehicles', readonly: readonly === true });
 });
 
-page.on('Parking::Exit', () => {
+page.on('Parking::Client::Exit', () => {
         close();
         return true;
 });
 
-page.on('Parking::Choose', (data: { id?: unknown; action?: unknown }) => {
+page.on('Parking::Client::Choose', (data: { id?: unknown; action?: unknown }) => {
         if (typeof data?.id === 'number') {
-                engine.emitServer(data.action === 'return' ? 'rage-parking:return' : 'rage-parking:spawn', data.id);
+                engine.emitServer(data.action === 'return' ? 'Parking::Server::Return' : 'Parking::Server::Spawn', data.id);
         }
         close();
         return true;
 });
 
-engine.onCall('rage-parking:model', (model: unknown) => vehicles.known(String(model)));
+engine.onCall('Parking::Client::Model', (model: unknown) => vehicles.known(String(model)));

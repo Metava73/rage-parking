@@ -49,7 +49,8 @@ internal static class ParkingExports
                 {
                         string model = Engine.Argument<object?>(arguments, 1) as string ?? "";
                         string type = Engine.Argument<object?>(arguments, 2) as string ?? "automobile";
-                        if (Identity(Engine.Argument<object?>(arguments, 0)) is not string identity || !IsValidModelName(model) || !IsValidVehicleType(type) || await Garage.IsGarageFull(identity) || await Garage.GenerateUniquePlate() is not string plate)
+                        object? target = Engine.Argument<object?>(arguments, 0);
+                        if (Identity(target) is not string identity || !IsValidModelName(model) || !IsValidVehicleType(type) || (target is long or int && !await KnownModel(null, Convert.ToInt32(target), model)) || await Garage.IsGarageFull(identity) || await Garage.GenerateUniquePlate() is not string plate)
                         {
                                 return (object?)null;
                         }
