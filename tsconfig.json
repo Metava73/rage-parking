@@ -1,18 +1,12 @@
 {
         "compilerOptions": {
-                "moduleResolution": "bundler",
-                "module": "es2022",
-                "target": "es2023",
-                "lib": ["es2023"],
-                "types": ["@citizenfx/client", "@citizenfx/server", "@types/node"],
-                "resolveJsonModule": true,
-                "esModuleInterop": true,
-                "noImplicitAny": true,
-                "noImplicitThis": true,
-                "strictNullChecks": true,
-                "strictFunctionTypes": true,
-                "allowUnreachableCode": false,
-                "skipLibCheck": true,
+                "target": "ES2022",
+                "lib": ["ESNext"],
+                "module": "ESNext",
+                "moduleResolution": "Bundler",
+                "strict": true,
+                "noEmit": true,
+                "types": []
         },
-        "include": ["./client", "./server"],
+        "include": ["client/**/*.ts"]
 }
