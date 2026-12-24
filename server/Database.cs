@@ -1,8 +1,8 @@
 namespace RageParking;
 
-internal sealed record Vehicle(long Id, string Plate, string Owner, string Model, string Type, string Stored)
+internal sealed record Vehicle(long Id, string Plate, string Owner, string Model, string Type, string Stored, string? Nickname)
 {
-        public Dictionary<string, object?> ToWire() => new() { ["id"] = Id, ["plate"] = Plate, ["owner"] = Owner, ["model"] = Model, ["type"] = Type, ["stored"] = Stored };
+        public Dictionary<string, object?> ToWire() => new() { ["id"] = Id, ["plate"] = Plate, ["owner"] = Owner, ["model"] = Model, ["type"] = Type, ["stored"] = Stored, ["nickname"] = Nickname };
 }
 
 internal sealed record VehicleProperties(float? EngineHealth, float? BodyHealth, float? PetrolTankHealth, float? DirtLevel, uint[]? Mods);
@@ -13,7 +13,7 @@ internal static class ParkingDatabase
         public const string OUTSIDE = "outside";
         public const string IMPOUND = "impound";
 
-        const string COLUMNS = "id, plate, owner, model, type, stored";
+        const string COLUMNS = "id, plate, owner, model, type, stored, nickname";
 
         public static async Task<bool> Changed(string sql, params object?[] parameters) => (await Database.ExecuteAsync(sql, parameters)).Changes > 0;
 

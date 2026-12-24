@@ -10,10 +10,6 @@ function close() {
         page.emit('Parking::Page::Close');
 }
 
-engine.onServer('Parking::Client::Notify', (text: unknown) => {
-        ui.notify(String(text));
-});
-
 engine.onServer('Parking::Client::List', (list: unknown, title: unknown, readonly: unknown) => {
         if (page.hasFocus() && !open) {
                 return;
@@ -25,6 +21,13 @@ engine.onServer('Parking::Client::List', (list: unknown, title: unknown, readonl
 
 page.on('Parking::Client::Exit', () => {
         close();
+        return true;
+});
+
+page.on('Parking::Client::Rename', (data: { id?: unknown; nickname?: unknown }) => {
+        if (typeof data?.id === 'number' && typeof data.nickname === 'string') {
+                engine.emitServer('Parking::Server::Rename', data.id, data.nickname);
+        }
         return true;
 });
 

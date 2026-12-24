@@ -29,7 +29,7 @@ internal static class Garage
 
         static void SendList(int source, IReadOnlyList<Vehicle> vehicles, string? title, bool readOnly)
         {
-                Engine.EmitClient(source, "Parking::Client::List", vehicles.Select(vehicle => (object?)new Dictionary<string, object?> { ["id"] = vehicle.Id, ["plate"] = vehicle.Plate, ["model"] = vehicle.Model, ["stored"] = vehicle.Stored }).ToArray(), title, readOnly);
+                Engine.EmitClient(source, "Parking::Client::List", vehicles.Select(vehicle => (object?)new Dictionary<string, object?> { ["id"] = vehicle.Id, ["plate"] = vehicle.Plate, ["model"] = vehicle.Model, ["stored"] = vehicle.Stored, ["nickname"] = vehicle.Nickname }).ToArray(), title, readOnly);
         }
 
         public static long? FindSpawnedEntity(long vehicleId)
@@ -271,6 +271,37 @@ internal static class Garage
 
                 Notify(source, "Successfully spawned vehicle");
                 _ = SendLog($"[VEHICLE] {DisplayName(source)} ({source}) spawned vehicle #{vehicleId} ({vehicle.Model}) [{vehicle.Plate}] at {FormatCoords(ped)}.");
+        }
+
+        public static async Task RenameVehicle(int source, long vehicleId, string nickname)
+        {
+                if (IsThrottled(source) || Identity(source) is not string identity)
+                {
+                        return;
+                }
+
+                string name = nickname.Trim();
+                if (name.Length > 24 || name.Any(char.IsControl))
+                {
+                        Notify(source, "A nickname is up to 24 characters");
+                        return;
+                }
+
+                Vehicle? vehicle = await GetVehicle(vehicleId);
+                if (vehicle == null || vehicle.Owner != identity)
+                {
+                        Notify(source, "Something went wrong");
+                        return;
+                }
+
+                if (!await Changed("UPDATE parking_vehicles SET nickname = ? WHERE id = ?", name.Length > 0 ? name : null, vehicleId))
+                {
+                        Notify(source, "Something went wrong");
+                        return;
+                }
+
+                Notify(source, name.Length > 0 ? $"Renamed {vehicle.Plate} to {name}" : $"Cleared the nickname of {vehicle.Plate}");
+                SendList(source, await GetOwnedVehicles(identity), null, false);
         }
 
         public static async Task ReturnVehicle(int source, long vehicleId)

@@ -5,7 +5,8 @@ CREATE TABLE IF NOT EXISTS parking_vehicles (
         model TEXT NOT NULL,
         type TEXT NOT NULL DEFAULT 'automobile',
         properties TEXT,
-        stored TEXT NOT NULL DEFAULT 'stored'
+        stored TEXT NOT NULL DEFAULT 'stored',
+        nickname TEXT
 );
 
 CREATE INDEX IF NOT EXISTS parking_vehicles_owner_key ON parking_vehicles (owner);

@@ -38,7 +38,7 @@ internal static class Utils
         {
                 if (source is int player)
                 {
-                        Engine.EmitClient(player, "Parking::Client::Notify", text);
+                        Engine.Notify(player, text);
                         return;
                 }
                 Log.Print(text);
