@@ -1,7 +1,7 @@
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using static RageParking.Utils;
-using static RageParking.ParkingDatabase;
+using static RageParking.Database;
 
 namespace RageParking;
 
@@ -9,23 +9,13 @@ internal readonly record struct Spawned(long Vehicle, int Player);
 
 internal static class Garage
 {
-        const string PLATE_CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
-        const float SPAWN_DISTANCE = 5.0f;
+        const int NicknameMost = 24;
+        const long LostCheckMs = 2000;
 
         public static readonly Dictionary<long, Spawned> SpawnedEntities = new();
         static readonly HashSet<long> busy = new();
 
-        public static async Task<bool> IsGarageFull(string identity) => Config.Garage.MaxVehicles > 0 && await Count("SELECT COUNT(*) FROM parking_vehicles WHERE owner = ?", identity) >= Config.Garage.MaxVehicles;
-
-        static long? SpawnAhead(int source, long ped, string model)
-        {
-                if (Engine.GetEntityCoords(ped) is not Vector3 coords || Engine.GetEntityHeading(ped) is not float heading)
-                {
-                        return null;
-                }
-                double rad = heading * Math.PI / 180.0;
-                return Engine.CreateEntity("vehicle", model, new Vector3(coords.X + (float)Math.Sin(-rad) * SPAWN_DISTANCE, coords.Y + (float)Math.Cos(-rad) * SPAWN_DISTANCE, coords.Z), new Engine.CreateEntityOptions(heading, source));
-        }
+        public static async Task<bool> IsGarageFull(string identity) => Config.Garage.MaxVehicles > 0 && await CountOwned(identity) >= Config.Garage.MaxVehicles;
 
         static void SendList(int source, IReadOnlyList<Vehicle> vehicles, string? title, bool readOnly)
         {
@@ -54,17 +44,69 @@ internal static class Garage
                 Engine.DeleteEntity(entity);
         }
 
-        public static async Task<string?> GenerateUniquePlate()
+        public static async Task ReleaseAll(int player)
         {
-                for (int i = 0; i < 20; i++)
+                foreach (var (entity, spawned) in SpawnedEntities.Where(pair => pair.Value.Player == player).ToList())
                 {
-                        string plate = new(Enumerable.Range(0, 8).Select(_ => PLATE_CHARS[Random.Shared.Next(PLATE_CHARS.Length)]).ToArray());
-                        if (await Count("SELECT COUNT(*) FROM parking_vehicles WHERE plate = ?", plate) == 0)
-                        {
-                                return plate;
-                        }
+                        string? properties = Snapshot(entity);
+                        SpawnedEntities.Remove(entity);
+                        Engine.DeleteEntity(entity);
+                        await MoveVehicle(spawned.Vehicle, StatusStored, StatusOutside, properties);
                 }
-                return null;
+        }
+
+        public static void WatchLost()
+        {
+                Timers.Every(LostCheckMs, async () =>
+                {
+                        foreach (var (entity, spawned) in SpawnedEntities.Where(pair => !Engine.EntityExists(pair.Key)).ToList())
+                        {
+                                SpawnedEntities.Remove(entity);
+                                if (!await MoveVehicle(spawned.Vehicle, StatusImpound, StatusOutside) || await GetVehicle(spawned.Vehicle) is not Vehicle vehicle)
+                                {
+                                        continue;
+                                }
+                                if (GetPlayer(vehicle.Owner) is int owner)
+                                {
+                                        Notify(owner, $"Your {vehicle.Nickname ?? vehicle.Model} [{vehicle.Plate}] was lost and is at the impound");
+                                }
+                                _ = SendLog($"[VEHICLE] Vehicle #{vehicle.Id} ({vehicle.Model}) [{vehicle.Plate}] was lost and sent to the impound.");
+                        }
+                });
+        }
+
+        public static async Task<string?> PrepareVehicle(int? source, string identity, string model, string type, int? asked)
+        {
+                if (!IsValidModelName(model))
+                {
+                        Notify(source, "Invalid vehicle model name");
+                        return null;
+                }
+
+                if (!IsValidVehicleType(type))
+                {
+                        Notify(source, $"Invalid vehicle type, use one of: {string.Join(", ", VehicleTypes)}");
+                        return null;
+                }
+
+                if (asked is int player && !await KnownModel(source, player, model))
+                {
+                        return null;
+                }
+
+                if (await IsGarageFull(identity))
+                {
+                        Notify(source, Identity(source) == identity ? "You have reached the maximum number of vehicles" : "This player has reached the maximum number of vehicles");
+                        return null;
+                }
+
+                if (await GenerateUniquePlate() is not string plate)
+                {
+                        Notify(source, "Failed to generate a unique plate");
+                        return null;
+                }
+
+                return plate;
         }
 
         public static async Task ListVehicles(int source)
@@ -77,7 +119,7 @@ internal static class Garage
                 IReadOnlyList<Vehicle> vehicles = await GetOwnedVehicles(identity);
                 if (vehicles.Count == 0)
                 {
-                        Notify(source, "You do not own any vehicles!");
+                        Notify(source, "You do not own any vehicles");
                         return;
                 }
 
@@ -93,13 +135,13 @@ internal static class Garage
 
                 if (Engine.GetVehiclePedIsIn(ped) is not long entity)
                 {
-                        Notify(source, "You are not inside of a vehicle!");
+                        Notify(source, "You are not inside of a vehicle");
                         return;
                 }
 
                 if (Engine.GetPedInVehicleSeat(entity, 0) != ped)
                 {
-                        Notify(source, "You must be the driver to park!");
+                        Notify(source, "You must be the driver to park");
                         return;
                 }
 
@@ -112,11 +154,11 @@ internal static class Garage
 
                 if (vehicle.Owner != identity)
                 {
-                        Notify(source, "You are not the owner of this vehicle!");
+                        Notify(source, "You are not the owner of this vehicle");
                         return;
                 }
 
-                if (vehicle.Stored != OUTSIDE)
+                if (vehicle.Stored != StatusOutside)
                 {
                         Notify(source, "This vehicle cannot be parked");
                         return;
@@ -136,9 +178,7 @@ internal static class Garage
                 busy.Add(vehicle.Id);
                 try
                 {
-                        Engine.EntitySyncState? state = Engine.GetEntitySyncState(entity);
-                        IReadOnlyList<uint>? mods = Engine.GetVehicleModItems(entity);
-                        string? properties = state?.EngineHealth == null && mods == null ? null : JsonSerializer.Serialize(new VehicleProperties(state?.EngineHealth, state?.BodyHealth, state?.PetrolTankHealth, state?.DirtLevel, mods?.ToArray()), Json);
+                        string? properties = Snapshot(entity);
 
                         if (!SpawnedEntities.TryGetValue(entity, out Spawned still) || still.Vehicle != vehicle.Id || !Engine.EntityExists(entity))
                         {
@@ -146,10 +186,7 @@ internal static class Garage
                                 return;
                         }
 
-                        // Add your inventory check here before deducting (Config.Garage.StoreCost is the amount).
-                        // Add your money deduction here.
-
-                        if (!await Changed("UPDATE parking_vehicles SET stored = 'stored', properties = COALESCE(?, properties) WHERE id = ? AND stored = 'outside'", properties, vehicle.Id))
+                        if (!await MoveVehicle(vehicle.Id, StatusStored, StatusOutside, properties))
                         {
                                 Notify(source, "This vehicle cannot be parked");
                                 return;
@@ -187,9 +224,9 @@ internal static class Garage
                         return;
                 }
 
-                if (vehicle.Stored != STORED)
+                if (vehicle.Stored != StatusStored)
                 {
-                        Notify(source, "Vehicle is not in storage!");
+                        Notify(source, "Vehicle is not in storage");
                         return;
                 }
 
@@ -209,14 +246,11 @@ internal static class Garage
                         return;
                 }
 
-                // Add your inventory check here before deducting (Config.Garage.RetrieveCost is the amount).
-                // Add your money deduction here.
-
                 busy.Add(vehicleId);
                 bool reserved;
                 try
                 {
-                        reserved = await SetVehicleStatusAtomic(vehicleId, OUTSIDE, STORED);
+                        reserved = await MoveVehicle(vehicleId, StatusOutside, StatusStored);
                 }
                 finally
                 {
@@ -224,13 +258,13 @@ internal static class Garage
                 }
                 if (!reserved)
                 {
-                        Notify(source, "Vehicle is not in storage!");
+                        Notify(source, "Vehicle is not in storage");
                         return;
                 }
 
                 if (SpawnAhead(source, ped, vehicle.Model) is not long entity)
                 {
-                        await SetVehicleStatusAtomic(vehicleId, STORED, OUTSIDE);
+                        await MoveVehicle(vehicleId, StatusStored, StatusOutside);
                         Notify(source, "Failed to spawn the vehicle");
                         return;
                 }
@@ -240,7 +274,7 @@ internal static class Garage
 
                 try
                 {
-                        if (await Database.ScalarAsync("SELECT properties FROM parking_vehicles WHERE id = ?", vehicleId) is string saved && JsonSerializer.Deserialize<VehicleProperties>(saved, Json) is VehicleProperties properties)
+                        if (await GetProperties(vehicleId) is string saved && JsonSerializer.Deserialize<VehicleProperties>(saved, Json) is VehicleProperties properties)
                         {
                                 if (properties.EngineHealth is float engine)
                                 {
@@ -266,7 +300,7 @@ internal static class Garage
                 }
                 catch (Exception exception)
                 {
-                        Log.Warn($"failed to restore vehicle properties for #{vehicleId}: {exception.Message}");
+                        Log.Warn($"Failed to restore vehicle properties for #{vehicleId}: {exception.Message}");
                 }
 
                 Notify(source, "Successfully spawned vehicle");
@@ -281,9 +315,9 @@ internal static class Garage
                 }
 
                 string name = nickname.Trim();
-                if (name.Length > 24 || name.Any(char.IsControl))
+                if (name.Length > NicknameMost || name.Any(c => char.IsControl(c) || c == '~'))
                 {
-                        Notify(source, "A nickname is up to 24 characters");
+                        Notify(source, $"A nickname is up to {NicknameMost} characters, without ~");
                         return;
                 }
 
@@ -294,7 +328,7 @@ internal static class Garage
                         return;
                 }
 
-                if (!await Changed("UPDATE parking_vehicles SET nickname = ? WHERE id = ?", name.Length > 0 ? name : null, vehicleId))
+                if (!await SetNickname(vehicleId, name.Length > 0 ? name : null))
                 {
                         Notify(source, "Something went wrong");
                         return;
@@ -325,7 +359,7 @@ internal static class Garage
                 ImpoundLocation area = Config.Impound.Location;
                 if (Engine.GetEntityCoords(ped) is not Vector3 coords || Vector3.DistanceSquared(coords, new Vector3(area.X, area.Y, area.Z)) > area.Radius * area.Radius)
                 {
-                        Notify(source, "You are not in the impound area!");
+                        Notify(source, "You are not in the impound area");
                         return;
                 }
 
@@ -336,17 +370,20 @@ internal static class Garage
                         return;
                 }
 
+                if (vehicle.Stored != StatusImpound)
+                {
+                        Notify(source, "Vehicle is not impounded");
+                        return;
+                }
+
                 if (!CheckCooldown(source))
                 {
                         return;
                 }
 
-                // Add your inventory check here before deducting (Config.Impound.Cost is the amount).
-                // Add your money deduction here.
-
-                if (!await SetVehicleStatusAtomic(vehicleId, STORED, IMPOUND))
+                if (!await MoveVehicle(vehicleId, StatusStored, StatusImpound))
                 {
-                        Notify(source, "Vehicle is not impounded!");
+                        Notify(source, "Vehicle is not impounded");
                         return;
                 }
 
@@ -361,42 +398,18 @@ internal static class Garage
                         return;
                 }
 
-                if (!IsValidModelName(model))
-                {
-                        Notify(source, "Invalid vehicle model name");
-                        return;
-                }
-
-                if (!IsValidVehicleType(type))
-                {
-                        Notify(source, $"Invalid vehicle type, use one of: {string.Join(", ", VehicleTypes)}");
-                        return;
-                }
-
                 if (Identity(playerId) is not string targetIdentity)
                 {
                         Notify(source, "No player with the specified ID found");
                         return;
                 }
 
-                if (!await KnownModel(source, source ?? playerId, model))
+                if (await PrepareVehicle(source, targetIdentity, model, type, source ?? playerId) is not string plate)
                 {
                         return;
                 }
 
-                if (await IsGarageFull(targetIdentity))
-                {
-                        Notify(source, "This player has reached the maximum number of vehicles");
-                        return;
-                }
-
-                if (await GenerateUniquePlate() is not string plate)
-                {
-                        Notify(source, "Failed to generate a unique plate");
-                        return;
-                }
-
-                if (await InsertVehicle(plate, targetIdentity, model, type) == 0)
+                if (await InsertVehicle(plate, targetIdentity, model, type, StatusStored) == 0)
                 {
                         Notify(source, "Failed to give vehicle");
                         return;
@@ -412,7 +425,7 @@ internal static class Garage
                         return;
                 }
 
-                if (!Regex.IsMatch(plate, "^[A-Z0-9]{1,8}$"))
+                if (!Regex.IsMatch(plate, $"^[A-Z0-9]{{1,{PlateLength}}}$"))
                 {
                         Notify(source, "Invalid plate number");
                         return;
@@ -442,32 +455,8 @@ internal static class Garage
                         return;
                 }
 
-                if (!IsValidModelName(model))
+                if (await PrepareVehicle(source, identity, model, type, source) is not string plate)
                 {
-                        Notify(source, "Invalid vehicle model name");
-                        return;
-                }
-
-                if (!IsValidVehicleType(type))
-                {
-                        Notify(source, $"Invalid vehicle type, use one of: {string.Join(", ", VehicleTypes)}");
-                        return;
-                }
-
-                if (!await KnownModel(source, source, model))
-                {
-                        return;
-                }
-
-                if (await IsGarageFull(identity))
-                {
-                        Notify(source, "You have reached the maximum number of vehicles");
-                        return;
-                }
-
-                if (await GenerateUniquePlate() is not string plate)
-                {
-                        Notify(source, "Failed to generate a unique plate");
                         return;
                 }
 
@@ -480,7 +469,7 @@ internal static class Garage
                 long vehicleId = 0;
                 try
                 {
-                        vehicleId = await InsertVehicle(plate, identity, model, type, OUTSIDE);
+                        vehicleId = await InsertVehicle(plate, identity, model, type, StatusOutside);
                 }
                 finally
                 {

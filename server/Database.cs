@@ -7,29 +7,54 @@ internal sealed record Vehicle(long Id, string Plate, string Owner, string Model
 
 internal sealed record VehicleProperties(float? EngineHealth, float? BodyHealth, float? PetrolTankHealth, float? DirtLevel, uint[]? Mods);
 
-internal static class ParkingDatabase
+internal static class Database
 {
-        public const string STORED = "stored";
-        public const string OUTSIDE = "outside";
-        public const string IMPOUND = "impound";
+        public const string StatusStored = "stored";
+        public const string StatusOutside = "outside";
+        public const string StatusImpound = "impound";
 
-        const string COLUMNS = "id, plate, owner, model, type, stored, nickname";
+        const string Columns = "id, plate, owner, model, type, stored, nickname";
 
-        public static async Task<bool> Changed(string sql, params object?[] parameters) => (await Database.ExecuteAsync(sql, parameters)).Changes > 0;
+        static async Task<bool> Changed(string sql, params object?[] parameters) => (await Dotnet.Server.Database.ExecuteAsync(sql, parameters)).Changes > 0;
 
-        public static Task<long> Count(string sql, params object?[] parameters) => Database.ScalarAsync<long>(sql, parameters);
+        static Task<long> Count(string sql, params object?[] parameters) => Dotnet.Server.Database.ScalarAsync<long>(sql, parameters);
 
-        public static Task<Vehicle?> GetVehicle(long id) => Database.QuerySingleAsync<Vehicle>($"SELECT {COLUMNS} FROM parking_vehicles WHERE id = ? LIMIT 1", id);
+        public static async Task<(long Vehicles, long Reset)> Prepare()
+        {
+                string schema = Resources.LoadFile(Resource.Name, "schema.sql") ?? throw new InvalidOperationException("schema.sql could not be read");
+                foreach (string statement in schema.Split(';', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries))
+                {
+                        await Dotnet.Server.Database.ExecuteAsync(statement);
+                }
+                if (await Count("SELECT COUNT(*) FROM pragma_table_info('parking_vehicles') WHERE name = 'nickname'") == 0)
+                {
+                        await Dotnet.Server.Database.ExecuteAsync("ALTER TABLE parking_vehicles ADD COLUMN nickname TEXT");
+                }
+                long reset = (await Dotnet.Server.Database.ExecuteAsync("UPDATE parking_vehicles SET stored = ? WHERE stored = ?", StatusStored, StatusOutside)).Changes;
+                return (await Count("SELECT COUNT(*) FROM parking_vehicles"), reset);
+        }
 
-        public static Task<Vehicle?> GetVehicleByPlate(string plate) => Database.QuerySingleAsync<Vehicle>($"SELECT {COLUMNS} FROM parking_vehicles WHERE plate = ? LIMIT 1", plate);
+        public static Task<Vehicle?> GetVehicle(long id) => Dotnet.Server.Database.QuerySingleAsync<Vehicle>($"SELECT {Columns} FROM parking_vehicles WHERE id = ? LIMIT 1", id);
 
-        public static Task<IReadOnlyList<Vehicle>> GetOwnedVehicles(string owner) => Database.QueryAsync<Vehicle>($"SELECT {COLUMNS} FROM parking_vehicles WHERE owner = ? ORDER BY id ASC", owner);
+        public static Task<Vehicle?> GetVehicleByPlate(string plate) => Dotnet.Server.Database.QuerySingleAsync<Vehicle>($"SELECT {Columns} FROM parking_vehicles WHERE plate = ? LIMIT 1", plate);
+
+        public static Task<IReadOnlyList<Vehicle>> GetOwnedVehicles(string owner) => Dotnet.Server.Database.QueryAsync<Vehicle>($"SELECT {Columns} FROM parking_vehicles WHERE owner = ? ORDER BY id ASC", owner);
+
+        public static Task<long> CountOwned(string owner) => Count("SELECT COUNT(*) FROM parking_vehicles WHERE owner = ?", owner);
+
+        public static async Task<bool> PlateTaken(string plate) => await Count("SELECT COUNT(*) FROM parking_vehicles WHERE plate = ?", plate) > 0;
+
+        public static async Task<string?> GetProperties(long id) => await Dotnet.Server.Database.ScalarAsync("SELECT properties FROM parking_vehicles WHERE id = ?", id) as string;
 
         public static Task<bool> SetVehicleStatus(long id, string status) => Changed("UPDATE parking_vehicles SET stored = ? WHERE id = ?", status, id);
 
-        public static Task<bool> SetVehicleStatusAtomic(long id, string newStatus, string expectedStatus) => Changed("UPDATE parking_vehicles SET stored = ? WHERE id = ? AND stored = ?", newStatus, id, expectedStatus);
+        public static Task<bool> MoveVehicle(long id, string to, string from, string? properties = null) => Changed("UPDATE parking_vehicles SET stored = ?, properties = COALESCE(?, properties) WHERE id = ? AND stored = ?", to, properties, id, from);
 
-        public static async Task<long> InsertVehicle(string plate, string owner, string model, string type = "automobile", string stored = STORED) => (await Database.ExecuteAsync("INSERT INTO parking_vehicles (plate, owner, model, type, stored) VALUES (?, ?, ?, ?, ?)", plate, owner, model, type, stored)).LastId;
+        public static Task<bool> SetNickname(long id, string? nickname) => Changed("UPDATE parking_vehicles SET nickname = ? WHERE id = ?", nickname, id);
+
+        public static Task<bool> SetOwner(long id, string owner) => Changed("UPDATE parking_vehicles SET owner = ? WHERE id = ?", owner, id);
+
+        public static async Task<long> InsertVehicle(string plate, string owner, string model, string type, string stored) => (await Dotnet.Server.Database.ExecuteAsync("INSERT INTO parking_vehicles (plate, owner, model, type, stored) VALUES (?, ?, ?, ?, ?)", plate, owner, model, type, stored)).LastId;
 
         public static Task<bool> DeleteVehicle(string plate) => Changed("DELETE FROM parking_vehicles WHERE plate = ?", plate);
 }

@@ -2,7 +2,7 @@ using static RageParking.Utils;
 
 namespace RageParking;
 
-internal static class ParkingCommands
+internal static class Commands
 {
         public static void Register()
         {

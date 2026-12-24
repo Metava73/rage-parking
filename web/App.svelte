@@ -16,11 +16,11 @@
                 const rows: Row[] = data.vehicles
                         .filter((vehicle) => statuses.includes(vehicle.stored))
                         .map((vehicle) => {
-                                const shown = { text: vehicle.stored === "stored" ? "In garage" : vehicle.stored === "outside" ? "Outside" : "Impounded" };
+                                const status = { text: vehicle.stored === "stored" ? "In garage" : vehicle.stored === "outside" ? "Outside" : "Impounded" };
                                 const about = `${vehicle.nickname ? `${vehicle.name}, plate` : "Plate"} ${vehicle.plate}.`;
                                 const label = `${vehicle.nickname ?? vehicle.name} (#${vehicle.id})`;
                                 if (data.readonly) {
-                                        return { key: `vehicle:${vehicle.id}`, label, mark: vehicle.stored === "outside", shown, note: about, locked: true };
+                                        return { key: `vehicle:${vehicle.id}`, label, mark: vehicle.stored === "outside", shown: status, note: about, locked: true };
                                 }
                                 const typed = search.trim();
                                 const action = vehicle.stored !== "outside";
@@ -30,12 +30,12 @@
                                         key: `vehicle:${vehicle.id}`,
                                         label,
                                         mark: vehicle.stored === "outside",
-                                        shown,
+                                        shown: status,
                                         note: about,
                                         children: () => [
                                                 { key: "use", label: vehicle.stored === "stored" ? "Take out" : vehicle.stored === "outside" ? "Outside" : "Return from impound", locked: !action, note: vehicle.stored === "stored" ? "Takes it out of your garage next to you." : vehicle.stored === "outside" ? "Drive it and use /park to store it." : "Returns it to your garage. Stand at the impound lot.", press: action ? choose : undefined },
                                                 { key: "nickname", label: "Nickname", search: true, placeholder: vehicle.nickname ?? "Type a nickname", note: "Up to 24 characters, shown in place of its name." },
-                                                { key: "rename", label: typed ? `Rename to ${typed}` : "Rename", locked: !typed || typed.length > 24, note: typed.length > 24 ? "A nickname is up to 24 characters." : typed ? undefined : "Type a nickname in the row above first.", press: () => typed && typed.length <= 24 && rename(typed) },
+                                                { key: "rename", label: typed ? `Rename to ${typed}` : "Rename", locked: !typed || typed.length > 24 || typed.includes("~"), note: typed.length > 24 || typed.includes("~") ? "A nickname is up to 24 characters, without ~." : typed ? undefined : "Type a nickname in the row above first.", press: () => typed && typed.length <= 24 && !typed.includes("~") && rename(typed) },
                                                 { key: "clear", label: "Clear nickname", locked: !vehicle.nickname, note: vehicle.nickname ? `Shows it as ${vehicle.name} again.` : undefined, press: () => vehicle.nickname && rename("") },
                                         ],
                                 };

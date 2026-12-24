@@ -1,11 +1,8 @@
 {
         "Garage": {
-                "StoreCost": 300,
-                "RetrieveCost": 500,
                 "MaxVehicles": 0
         },
         "Impound": {
-                "Cost": 1000,
                 "Location": {
                         "x": 407.9077,
                         "y": -1632.7781,
@@ -13,6 +10,6 @@
                         "radius": 10
                 }
         },
-        "Cooldown": 5000,
+        "CooldownMs": 5000,
         "Webhook": ""
 }
