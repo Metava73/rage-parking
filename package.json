@@ -1,7 +1,5 @@
 {
         "name": "rage-parking",
-        "description": "Server-side vehicle garage for RAGE GTA.",
-        "author": "BerkieBb, Metava73",
         "private": true,
         "type": "module",
         "scripts": {

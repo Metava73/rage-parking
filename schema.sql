@@ -3,7 +3,6 @@ CREATE TABLE IF NOT EXISTS parking_vehicles (
         plate TEXT NOT NULL UNIQUE,
         owner TEXT NOT NULL,
         model TEXT NOT NULL,
-        type TEXT NOT NULL DEFAULT 'automobile',
         properties TEXT,
         stored TEXT NOT NULL DEFAULT 'stored',
         nickname TEXT

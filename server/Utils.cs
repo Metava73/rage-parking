@@ -14,17 +14,11 @@ internal sealed record ParkingConfig(GarageConfig Garage, ImpoundConfig Impound,
 
 internal static class Utils
 {
-        const long ThrottleMs = 500;
-        const int CallMs = 5000;
         const string PlateChars = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
         public const int PlateLength = 8;
-        const int PlateTries = 20;
-        const float SpawnDistance = 5.0f;
 
         public static readonly HashSet<int> Cooldowns = new();
         public static readonly Dictionary<int, long> LastRequest = new();
-
-        public static readonly string[] VehicleTypes = ["automobile", "bike", "boat", "heli", "plane", "submarine", "trailer", "train"];
 
         public static readonly JsonSerializerOptions Json = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase, PropertyNameCaseInsensitive = true };
 
@@ -41,6 +35,16 @@ internal static class Utils
 
         public static int? GetPlayer(string identity) => Engine.GetPlayers().Where(player => Identity(player) == identity).Select(player => (int?)player).FirstOrDefault();
 
+        public static bool OnFoot(int source, long ped)
+        {
+                if (Engine.GetVehiclePedIsIn(ped) == null)
+                {
+                        return true;
+                }
+                Notify(source, "Get out of your vehicle first");
+                return false;
+        }
+
         public static long? SpawnAhead(int source, long ped, string model)
         {
                 if (Engine.GetEntityCoords(ped) is not Vector3 coords || Engine.GetEntityHeading(ped) is not float heading)
@@ -48,7 +52,7 @@ internal static class Utils
                         return null;
                 }
                 double rad = heading * Math.PI / 180.0;
-                return Engine.CreateEntity("vehicle", model, new Vector3(coords.X + (float)Math.Sin(-rad) * SpawnDistance, coords.Y + (float)Math.Cos(-rad) * SpawnDistance, coords.Z), new Engine.CreateEntityOptions(heading, source));
+                return Engine.CreateEntity("vehicle", model, new Vector3(coords.X + (float)Math.Sin(-rad) * 5.0f, coords.Y + (float)Math.Cos(-rad) * 5.0f, coords.Z), new Engine.CreateEntityOptions(heading, source));
         }
 
         public static string? Snapshot(long entity)
@@ -60,7 +64,7 @@ internal static class Utils
 
         public static async Task<string?> GenerateUniquePlate()
         {
-                for (int i = 0; i < PlateTries; i++)
+                for (int i = 0; i < 20; i++)
                 {
                         string plate = new(Enumerable.Range(0, PlateLength).Select(_ => PlateChars[Random.Shared.Next(PlateChars.Length)]).ToArray());
                         if (!await PlateTaken(plate))
@@ -100,8 +104,6 @@ internal static class Utils
 
         public static bool IsValidModelName(string model) => Regex.IsMatch(model, "^[a-zA-Z0-9_]{1,30}$");
 
-        public static bool IsValidVehicleType(string type) => VehicleTypes.Contains(type);
-
         public static async Task SendLog(string message)
         {
                 if (!Config.Webhook.StartsWith("https://discord.com/api/webhooks/", StringComparison.Ordinal))
@@ -111,7 +113,7 @@ internal static class Utils
                 string body = JsonSerializer.Serialize(new Dictionary<string, object> { ["username"] = Resource.Name, ["allowed_mentions"] = new Dictionary<string, string[]> { ["parse"] = [] }, ["content"] = $"**[{DateTime.Now:MM/dd/yyyy HH:mm:ss}]** {message}" });
                 try
                 {
-                        await Http.Request(Config.Webhook, new HttpOptions { Method = "POST", Headers = new Dictionary<string, string> { ["Content-Type"] = "application/json" }, Body = body, TimeoutMs = CallMs });
+                        await Http.Request(Config.Webhook, new HttpOptions { Method = "POST", Headers = new Dictionary<string, string> { ["Content-Type"] = "application/json" }, Body = body, TimeoutMs = 5000 });
                 }
                 catch (Exception exception)
                 {
@@ -144,7 +146,7 @@ internal static class Utils
                 object? known = null;
                 try
                 {
-                        known = await Engine.CallClient(asked, new Engine.CallOptions("Parking::Client::Model", CallMs), model);
+                        known = await Engine.CallClient(asked, new Engine.CallOptions("Parking::Client::Model", 5000), model);
                 }
                 catch (Exception exception)
                 {
@@ -184,7 +186,7 @@ internal static class Utils
         public static bool IsThrottled(int source)
         {
                 long now = Environment.TickCount64;
-                if (now - LastRequest.GetValueOrDefault(source) < ThrottleMs)
+                if (now - LastRequest.GetValueOrDefault(source) < 500)
                 {
                         return true;
                 }

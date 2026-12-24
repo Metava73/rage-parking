@@ -23,6 +23,7 @@
                                         return { key: `vehicle:${vehicle.id}`, label, mark: vehicle.stored === "outside", shown: status, note: about, locked: true };
                                 }
                                 const typed = search.trim();
+                                const refused = typed.length > 24 || typed.includes("~");
                                 const action = vehicle.stored !== "outside";
                                 const choose = () => void callback.send("Parking::Client::Choose", { id: vehicle.id, action: vehicle.stored === "stored" ? "spawn" : "return" }).catch(console.error);
                                 const rename = (nickname: string) => void callback.send("Parking::Client::Rename", { id: vehicle.id, nickname }).then(() => (search = "")).catch(console.error);
@@ -35,7 +36,7 @@
                                         children: () => [
                                                 { key: "use", label: vehicle.stored === "stored" ? "Take out" : vehicle.stored === "outside" ? "Outside" : "Return from impound", locked: !action, note: vehicle.stored === "stored" ? "Takes it out of your garage next to you." : vehicle.stored === "outside" ? "Drive it and use /park to store it." : "Returns it to your garage. Stand at the impound lot.", press: action ? choose : undefined },
                                                 { key: "nickname", label: "Nickname", search: true, placeholder: vehicle.nickname ?? "Type a nickname", note: "Up to 24 characters, shown in place of its name." },
-                                                { key: "rename", label: typed ? `Rename to ${typed}` : "Rename", locked: !typed || typed.length > 24 || typed.includes("~"), note: typed.length > 24 || typed.includes("~") ? "A nickname is up to 24 characters, without ~." : typed ? undefined : "Type a nickname in the row above first.", press: () => typed && typed.length <= 24 && !typed.includes("~") && rename(typed) },
+                                                { key: "rename", label: typed ? `Rename to ${typed}` : "Rename", locked: !typed || refused, note: refused ? "A nickname is up to 24 characters, without ~." : typed ? undefined : "Type a nickname in the row above first.", press: () => typed && !refused && rename(typed) },
                                                 { key: "clear", label: "Clear nickname", locked: !vehicle.nickname, note: vehicle.nickname ? `Shows it as ${vehicle.name} again.` : undefined, press: () => vehicle.nickname && rename("") },
                                         ],
                                 };
