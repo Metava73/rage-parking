@@ -13,9 +13,37 @@ internal static class Garage
 
         public static async Task<bool> IsGarageFull(string identity) => Config.Garage.MaxVehicles > 0 && await CountOwned(identity) >= Config.Garage.MaxVehicles;
 
-        static void SendList(int source, IReadOnlyList<Vehicle> vehicles, string? title, bool readOnly)
+        static void SendList(int source, IReadOnlyList<Vehicle> vehicles, string? title, bool readOnly, string tab = "garage")
         {
-                Engine.EmitClient(source, "Parking::Client::List", vehicles.Select(vehicle => (object?)vehicle.ToWire(false)).ToArray(), title, readOnly);
+                Engine.EmitClient(source, "Parking::Client::List", vehicles.Select(vehicle => (object?)vehicle.ToWire(false)).ToArray(), title, readOnly, tab);
+        }
+
+        static bool AtImpound(int source, long ped)
+        {
+                ImpoundLocation area = Config.Impound.Location;
+                if (Engine.GetEntityCoords(ped) is Vector3 coords && Vector3.DistanceSquared(coords, new Vector3(area.X, area.Y, area.Z)) <= area.Radius * area.Radius)
+                {
+                        return true;
+                }
+                Notify(source, "You are not in the impound area");
+                return false;
+        }
+
+        public static async Task OpenImpound(int source)
+        {
+                if (IsThrottled(source) || Identity(source) is not string identity || Ped(source) is not long ped || !AtImpound(source, ped))
+                {
+                        return;
+                }
+
+                IReadOnlyList<Vehicle> vehicles = await GetOwnedVehicles(identity);
+                if (vehicles.Count == 0)
+                {
+                        Notify(source, "You do not own any vehicles");
+                        return;
+                }
+
+                SendList(source, vehicles, "Impound", false, "impound");
         }
 
         static async Task<Vehicle?> OwnedVehicle(int source, string identity, long vehicleId)
@@ -74,7 +102,7 @@ internal static class Garage
                                 }
                                 if (GetPlayer(vehicle.Owner) is int owner)
                                 {
-                                        Notify(owner, $"Your {vehicle.Nickname ?? vehicle.Model} [{vehicle.Plate}] was lost and is at the impound");
+                                        Notify(owner, $"Your {await VehicleName(owner, vehicle)} [{vehicle.Plate}] was lost and is at the impound");
                                 }
                                 _ = SendLog($"[VEHICLE] Vehicle #{vehicle.Id} ({vehicle.Model}) [{vehicle.Plate}] was lost and sent to the impound.");
                         }
@@ -178,7 +206,7 @@ internal static class Garage
                 SpawnedEntities.Remove(entity);
                 Engine.DeleteEntity(entity);
 
-                Notify(source, "Successfully parked vehicle");
+                Notify(source, $"Parked your {await VehicleName(source, vehicle)} [{vehicle.Plate}]");
                 _ = SendLog($"[VEHICLE] {DisplayName(source)} ({source}) parked vehicle #{vehicle.Id} ({vehicle.Model}) [{vehicle.Plate}] at {FormatCoords(ped)}.");
         }
 
@@ -252,7 +280,7 @@ internal static class Garage
                         Log.Warn($"Failed to restore vehicle properties for #{vehicleId}: {exception.Message}");
                 }
 
-                Notify(source, "Successfully spawned vehicle");
+                Notify(source, $"Took out your {await VehicleName(source, vehicle)} [{vehicle.Plate}]");
                 _ = SendLog($"[VEHICLE] {DisplayName(source)} ({source}) spawned vehicle #{vehicleId} ({vehicle.Model}) [{vehicle.Plate}] at {FormatCoords(ped)}.");
         }
 
@@ -281,7 +309,7 @@ internal static class Garage
                         return;
                 }
 
-                Notify(source, name.Length > 0 ? $"Renamed {vehicle.Plate} to {name}" : $"Cleared the nickname of {vehicle.Plate}");
+                Notify(source, name.Length > 0 ? $"Renamed your {await VehicleName(source, vehicle with { Nickname = null })} [{vehicle.Plate}] to {name}" : $"Cleared the nickname of your {await VehicleName(source, vehicle with { Nickname = null })} [{vehicle.Plate}]");
                 SendList(source, await GetOwnedVehicles(identity), null, false);
         }
 
@@ -292,15 +320,8 @@ internal static class Garage
                         return;
                 }
 
-                if (Ped(source) is not long ped)
+                if (Ped(source) is not long ped || !AtImpound(source, ped))
                 {
-                        return;
-                }
-
-                ImpoundLocation area = Config.Impound.Location;
-                if (Engine.GetEntityCoords(ped) is not Vector3 coords || Vector3.DistanceSquared(coords, new Vector3(area.X, area.Y, area.Z)) > area.Radius * area.Radius)
-                {
-                        Notify(source, "You are not in the impound area");
                         return;
                 }
 
@@ -326,7 +347,7 @@ internal static class Garage
                         return;
                 }
 
-                Notify(source, "Successfully returned vehicle from impound");
+                Notify(source, $"Returned your {await VehicleName(source, vehicle)} [{vehicle.Plate}] from the impound");
                 _ = SendLog($"[VEHICLE] {DisplayName(source)} ({source}) returned vehicle #{vehicleId} from impound.");
         }
 
@@ -426,7 +447,7 @@ internal static class Garage
                 SpawnedEntities[entity] = new Spawned(vehicleId, source);
                 Engine.SetVehicleNumberPlateText(entity, plate);
 
-                Notify(source, "Successfully spawned vehicle");
+                Notify(source, $"Spawned a {await VehicleName(source, new Vehicle(vehicleId, plate, identity, model, "outside", null))} [{plate}] as yours");
         }
 
         public static async Task AdminViewVehicles(int source, int playerId)

@@ -75,6 +75,26 @@ internal static class Utils
                 return null;
         }
 
+        public static async Task<string> VehicleName(int player, Vehicle vehicle)
+        {
+                if (vehicle.Nickname is { Length: > 0 } nickname)
+                {
+                        return nickname;
+                }
+                try
+                {
+                        if (await Engine.CallClient(player, new Engine.CallOptions("Parking::Client::Name", 5000), vehicle.Model) is string { Length: > 0 } name)
+                        {
+                                return name;
+                        }
+                }
+                catch (Exception exception)
+                {
+                        Log.Warn($"Could not ask player {player} for the name of {vehicle.Model}: {exception.Message}");
+                }
+                return vehicle.Model;
+        }
+
         public static string DisplayName(int source) => Engine.GetPlayerName(source) is { Length: > 0 } name ? name : source.ToString();
 
         public static void Notify(int? source, string text)

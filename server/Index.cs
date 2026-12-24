@@ -32,6 +32,10 @@ public sealed class Index : IResource
                         return Garage.ReleaseAll(player);
                 }));
 
+                Engine.OnCall("Parking::Server::Location", (player, args) => new Dictionary<string, object?> { ["x"] = Config.Impound.Location.X, ["y"] = Config.Impound.Location.Y, ["z"] = Config.Impound.Location.Z, ["radius"] = Config.Impound.Location.Radius });
+
+                Engine.OnClient("Parking::Server::Impound", (player, args) => Guard(player, () => Garage.OpenImpound(player)));
+
                 Engine.OnClient("Parking::Server::Return", (player, args) => Guard(player, () => Garage.ReturnVehicle(player, Engine.Argument<long>(args, 0))));
 
                 Engine.OnClient("Parking::Server::Spawn", (player, args) => Guard(player, () => Garage.SpawnVehicle(player, Engine.Argument<long>(args, 0))));

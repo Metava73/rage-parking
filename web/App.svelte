@@ -5,10 +5,10 @@
 
         type Status = "stored" | "outside" | "impound";
         type Vehicle = { id: number; plate: string; model: string; name: string; stored: Status; nickname: string | null };
-        type Sent = { vehicles: Vehicle[]; title: string; readonly: boolean };
+        type Sent = { vehicles: Vehicle[]; title: string; readonly: boolean; tab: "garage" | "impound" };
 
         let shown = $state(false);
-        let data = $state<Sent>({ vehicles: [], title: "", readonly: true });
+        let data = $state<Sent>({ vehicles: [], title: "", readonly: true, tab: "garage" });
         let search = $state("");
         let searchBox = $state<HTMLInputElement>();
 
@@ -50,10 +50,10 @@
         ]);
         const nav = new MenuNav(() => tabs);
 
-        events.on("Parking::Page::Open", (sent: Sent) => {
+        events.on("Parking::Web::Open", (sent: Sent) => {
                 data = sent;
                 if (!shown) {
-                        nav.reset(0);
+                        nav.reset(sent.tab === "impound" ? 1 : 0);
                 }
                 shown = true;
         });
@@ -63,7 +63,7 @@
                 search = "";
         });
 
-        events.on("Parking::Page::Close", () => (shown = false));
+        events.on("Parking::Web::Close", () => (shown = false));
 
         $effect(() => (shown ? pushEscape(() => (nav.sub ? nav.back() : void callback.send("Parking::Client::Exit").catch(console.error))) : undefined));
 
